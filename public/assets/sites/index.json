@@ -44,6 +44,15 @@
    "lng": 104.96551843862306,
    "thumb": "/assets/sites/an-ses/thumb.webp",
    "frames": 2
+  },
+  {
+   "slug": "rong-cham",
+   "name": "Rong Cham Village",
+   "desc": "Village site along the Cambodia\u2013Thailand border",
+   "lat": 13.825461694207945,
+   "lng": 102.83106854456787,
+   "thumb": "/assets/sites/rong-cham/thumb.webp",
+   "frames": 2
   }
  ]
 }

@@ -8,7 +8,7 @@ test.describe('start screen', () => {
     await expect(page.locator('#startTitle')).toHaveText('See what changed on the ground.');
     await expect(page.locator('#locationsModal')).toBeHidden();
     await expect(page.locator('#startAddBtn')).toBeVisible();
-    await expect(page.locator('#siteRail .site-card')).toHaveCount(5);
+    await expect(page.locator('#siteRail .site-card')).toHaveCount(6);
     await expectNoProblems(page, watcher);
   });
 
@@ -20,6 +20,15 @@ test.describe('start screen', () => {
     await expect(page.locator('#imageList .img-row')).toHaveCount(2);
     await expect(page).toHaveURL(/\/p\/14\.388783,104\.965518$/);
     await expectNoProblems(page, watcher);
+  });
+
+  test('Rong Cham Village compares the Google and Sentinel images', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#siteRail .site-card', { hasText: 'Rong Cham Village' }).click();
+    await expect(page).toHaveURL(/\/p\/13\.825462,102\.831069$/);
+    await expect(page.locator('#sliderStage')).toBeVisible();
+    await expect(page.locator('#leftLabelTag')).toHaveText('Google · latest');
+    await expect(page.locator('#rightLabelTag')).toHaveText('Sentinel-2 · 2026-12-03');
   });
 
   test('field-site share links open directly into the site', async ({ page }) => {

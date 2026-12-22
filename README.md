@@ -11,7 +11,7 @@ Live at **[phnaekpkay.vercel.app](https://phnaekpkay.vercel.app)**
 Open it and you get a friendly start screen: **add photos**, **capture from the map**, open one of the bundled **field sites**, or **continue** your last project (autosaved on your device). Pick two photos by tapping their thumbnails and drag the divider to compare.
 
 - Add your own photos (choose, drag and drop, paste from the clipboard, or `Ctrl/Cmd+V`)
-- Capture a satellite view from any provider (Esri, NASA GIBS, Google, Mapbox, Sentinel Hub) at the current map position
+- Capture a satellite view from any provider (Esri, NASA GIBS, EOX, Google, Mapbox, Sentinel Hub) at the current map position
 - Switch views, save an image, or share it with your phone's share sheet
 - English and Khmer interface (the Khmer text is a first draft and needs native review)
 
@@ -37,12 +37,19 @@ The sidebar's **Live satellite capture** section lets you navigate a tile map an
 |---|---|---|
 | Esri World Imagery | No | No — current mosaic |
 | CARTO Voyager | No | No — reference map |
-| NASA GIBS | No | Yes — VIIRS/MODIS near-real-time |
+| NASA GIBS | No | Daily true color from NOAA-21, NOAA-20, Suomi NPP, Terra and Aqua |
+| EOX Sentinel-2 cloudless | No | Annual 10 m mosaics, 2019–2025, for noncommercial use |
 | Google Satellite | No (unofficial) | No — current mosaic |
-| Mapbox Satellite | Free token | No — current mosaic |
-| Sentinel Hub | Free config ID | Yes — dated 10 m Sentinel-2 |
+| Mapbox Satellite | Token, usage limits apply | No — current mosaic |
+| Sentinel Hub | Configuration ID, quotas apply | Yes — dated 10 m Sentinel-2 |
 
-For real before/after by date, use **Sentinel Hub** (free tier, ~10 m resolution). For a quick reference overlay, use Esri or CARTO. For historical imagery from Google Earth Pro, paste screenshots with `Ctrl/Cmd+V`.
+Open **From map → Search all imagery sources** to check all five NASA sensors and the newest listed EOX mosaic at the same center. With a Copernicus instance ID, the search also checks up to seven exact Sentinel-2 dates using your configured layer and cloud limit. These requests count toward your quota. Select a result to preview it, then capture the views you want to compare. Annual mosaics and daily observations cover different time periods and scales.
+
+For one regional sensor, open **From map → NASA GIBS daily**, choose a sensor and select **Search this sensor**. The app checks up to seven UTC days of [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) at the map center. It prefers the newest sample with at most 15% bright or missing pixels, otherwise it suggests the lowest score. This is a visual estimate. Bright terrain, haze and incomplete coverage can mislead it. Check the preview. At 250–375 m, individual buildings are too small to resolve.
+
+For a clearer village-scale reference, choose [EOxCloudless](https://cloudless.eox.at/) by EOX IT Services GmbH. Each mosaic contains modified Copernicus Sentinel data from multiple dates in the selected year. Keep the attribution. Check the provider’s current noncommercial and [share-alike terms](https://creativecommons.org/licenses/by-nc-sa/4.0/) before redistribution or commercial use. A keyless tile endpoint alone does not grant reuse rights.
+
+For dated 10 m imagery, use **Sentinel Hub** with a [Copernicus Data Space account](https://documentation.dataspace.copernicus.eu/Quotas.html). For a quick reference overlay, use Esri or CARTO. For historical imagery from Google Earth Pro, paste screenshots with `Ctrl/Cmd+V`.
 
 ---
 

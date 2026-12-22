@@ -1,4 +1,5 @@
 import './lib/trusted-types.js';
+import { MOSAIC_YEARS, NASA_SENSORS, mosaicTile, nasaTile, recentScene, centerScore } from './lib/imagery.js';
 import { h, setChildren, setOptions, escapeHtml } from './lib/dom.js';
 import { TILE, lon2tileX, lat2tileY, tileX2lon, tileY2lat } from './lib/geo.js';
 import { extractDateLabel, formatTimestamp, friendlyLabel } from './lib/format.js';
@@ -211,6 +212,11 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   const nasaLayer = document.getElementById('nasaLayer');
   const nasaDateField = document.getElementById('nasaDateField');
   const nasaDate = document.getElementById('nasaDate');
+  const nasaStatus = document.getElementById('nasaStatus');
+  const recentNasa = document.getElementById('recentNasa');
+  const mosaicYear = document.getElementById('mosaicYear');
+  setOptions(mosaicYear, MOSAIC_YEARS.map(value => ({ value, label: value })));
+  setOptions(nasaLayer, Object.entries(NASA_SENSORS).map(([value, label]) => ({ value, label })));
   const providerNote = document.getElementById('providerNote');
   const providerResolution = document.getElementById('providerResolution');
   const providerZoomLimit = document.getElementById('providerZoomLimit');
@@ -365,19 +371,21 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     if(files.length){ e.preventDefault(); loadFiles(files); }
   });
 
-  // ---------- Live satellite map (Esri / NASA GIBS / Google / Mapbox / Sentinel Hub) ----------
+  // ---------- Live satellite map ----------
   const PROVIDER_NOTES = {
-    esri: 'Free, no signup. Current-day mosaic (not date-specific).',
-    carto: 'Free CARTO Voyager reference map with roads, places, and boundaries. Use it for geographic context, not satellite detail.',
-    nasa: 'Free NASA GIBS layers with no key. These are real near-real-time observations, so clouds can fully obscure the ground. For a clear surface view, try another date or use Esri; for dated 10m imagery, use Sentinel Hub.',
-     google: 'Google satellite tiles with native hybrid labels when enabled. Unofficial endpoint; use is subject to Google\'s terms and canvas capture may be blocked by CORS.',
-    mapbox: 'Needs a free Mapbox account + access token (mapbox.com/account). Current-day mosaic.',
+    esri: 'No key. Mosaic imagery dates vary by location.',
+    carto: 'CARTO Voyager reference map with roads, places, and boundaries. Use it for geographic context, not satellite detail.',
+    eox: 'Free for noncommercial use. Annual composite from multiple dates to reduce cloud cover. Keep the attribution when sharing.',
+    nasa: 'Free, no key. Search the last 7 days for fewer bright pixels near the map center. This estimate can miss clouds or mistake bright ground for clouds. Try another sensor if coverage is missing.',
+    google: 'Google satellite tiles with native hybrid labels when enabled. Unofficial endpoint; use is subject to Google\'s terms and canvas capture may be blocked by CORS.',
+    mapbox: 'Requires a Mapbox token. Usage limits and fees may apply. Mosaic dates vary.',
     sentinel: 'Copernicus Data Space configuration. Uses the exact configured layer name and the latest valid Sentinel-2 scene unless a date is entered. About 10m resolution.'
   };
-  const PROVIDER_MAX_ZOOM = { esri:19, carto:20, nasa:9, google:20, mapbox:20, sentinel:16 };
+  const PROVIDER_MAX_ZOOM = { esri:19, carto:20, eox:14, nasa:9, google:20, mapbox:20, sentinel:16 };
   const PROVIDER_CAPABILITIES = {
     esri: ['high-resolution mosaic','up to z19'],
     carto: ['reference map','up to z20'],
+    eox: ['10 m annual mosaic','up to z14'],
     nasa: ['250-375m monitoring','up to z9'],
     google: ['high-resolution mosaic','up to z20'],
     mapbox: ['high-resolution mosaic','up to z20'],
@@ -389,18 +397,17 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   let sentinelPendingTiles=0;
 
 
-  function tileUrl(provider, z, x, y){
+  function tileUrl(provider, z, x, y, exactDate){
     const cb = liveMap.cacheBust ? `_cb=${liveMap.cacheBust}` : '';
     switch(provider){
       case 'esri':
         return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}${cb?'?'+cb:''}`;
       case 'carto':
         return `https://${['a','b','c','d'][(x+y)%4]}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png${cb?'?'+cb:''}`;
-      case 'nasa': {
-        const layer = nasaLayer.value || 'VIIRS_SNPP_CorrectedReflectance_TrueColor';
-        const date = nasaDate.value || new Date().toISOString().slice(0,10);
-        return `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${layer}/default/${date}/GoogleMapsCompatible_Level9/${z}/${y}/${x}.jpg${cb?'?'+cb:''}`;
-      }
+      case 'eox':
+        return mosaicTile(mosaicYear.value, z, x, y);
+      case 'nasa':
+        return nasaTile(nasaLayer.value, nasaDate.value || new Date().toISOString().slice(0,10), z, x, y);
       case 'google':
         return `https://mt${(x+y)%4}.google.com/vt/lyrs=${showMapLabelsChk.checked?'y':'s'}&x=${x}&y=${y}&z=${z}${cb?'&'+cb:''}`;
       case 'mapbox': {
@@ -412,14 +419,14 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
         const id = sentinelId.value.trim();
         if(!id) return null;
         const layer = (sentinelLayer.value.trim() || 'TRUE_COLOR');
-        const date = sentinelDate.value.trim();
-        const windowDays = Math.max(1, parseInt(sentinelWindow.value,10)||7);
+        const date = exactDate || sentinelDate.value.trim();
+        const windowDays = exactDate ? 1 : Math.max(1, parseInt(sentinelWindow.value,10)||7);
         let timeParam='';
         if(date){
           const end=new Date(`${date}T00:00:00Z`); end.setUTCDate(end.getUTCDate()+windowDays-1);
           timeParam=`&TIME=${date}/${end.toISOString().slice(0,10)}`;
         }
-        const cloud = Math.max(0, Math.min(100, parseInt(sentinelCloud.value,10)||20));
+        const cloud = Math.max(0, Math.min(100, Number(sentinelCloud.value)));
         return `https://sh.dataspace.copernicus.eu/ogc/wmts/${id}?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${encodeURIComponent(layer)}&TILEMATRIXSET=PopularWebMercator256&TILEMATRIX=${z}&TILEROW=${y}&TILECOL=${x}&FORMAT=image/png&MAXCC=${cloud}&PRIORITY=leastCC&UPSAMPLING=BICUBIC&DOWNSAMPLING=BICUBIC&WARNINGS=NO${timeParam}${cb?'&'+cb:''}`;
       }
     }
@@ -430,13 +437,13 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     const n = Math.pow(2,z);
     if(y<0 || y>=n) return null;
     const xw = ((x%n)+n)%n;
-    const key = [provider,z,xw,y,showMapLabelsChk.checked,mapboxToken.value,sentinelId.value,sentinelLayer.value,sentinelDate.value,sentinelWindow.value,sentinelCloud.value,nasaLayer.value,nasaDate.value,liveMap.cacheBust].join('|');
+    const key = [provider,z,xw,y,showMapLabelsChk.checked,mapboxToken.value,sentinelId.value,sentinelLayer.value,sentinelDate.value,sentinelWindow.value,sentinelCloud.value,nasaLayer.value,nasaDate.value,mosaicYear.value,liveMap.cacheBust].join('|');
     let img = tileCache.get(key);
     if(img) return img;
     const url = tileUrl(provider, z, xw, y);
     if(!url) return null;
     img = new Image();
-    if(provider==='sentinel') img.crossOrigin='anonymous';
+    if(['sentinel','nasa','eox'].includes(provider)) img.crossOrigin='anonymous';
     if(provider==='sentinel') sentinelPendingTiles++;
     img.onload = ()=>{ if(provider==='sentinel'){ sentinelPendingTiles=Math.max(0,sentinelPendingTiles-1); if(looksLikeSentinelNoData(img)){ sentinelTestStatus.textContent='No Sentinel-2 scene found for this date and location. Try Latest clear or a wider search window.'; sentinelTestStatus.classList.add('err'); } else if(!sentinelPendingTiles) { sentinelTestStatus.textContent='Sentinel tiles ready.'; sentinelTestStatus.classList.remove('err'); } } if(liveMap.provider===provider) drawLiveMap(); };
     img.onerror = ()=>{ if(provider==='sentinel'){ sentinelPendingTiles=Math.max(0,sentinelPendingTiles-1); sentinelTestStatus.textContent='Some Sentinel tiles failed; try a wider date window or lower cloud limit.'; sentinelTestStatus.classList.add('err'); } };
@@ -464,6 +471,7 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   }
 
   function drawLiveMap(){
+    if (searchCenter && (liveMap.lat !== searchCenter.lat || liveMap.lng !== searchCenter.lng)) clearSearch();
     // The sidebar map lives in a tab that is usually closed; don't fetch tiles for something nobody can see.
     if(liveMapWrap.getClientRects().length===0){ if(mode==='slider' && sliderMapVisible) drawSliderMap(); return; }
     if(!liveMapCanvas.width || !liveMapCanvas.height) return;
@@ -499,7 +507,8 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     ctx.filter='none';
     let mapDate='';
     if(liveMap.provider==='sentinel') mapDate=sentinelDate.value ? ` · from ${sentinelDate.value}` : ' · latest valid';
-    if(liveMap.provider==='nasa') mapDate=` · ${nasaDate.value}`;
+    if(liveMap.provider==='nasa') mapDate=` · ${nasaDate.value || 'Today'}`;
+    if(liveMap.provider==='eox') mapDate=` · EOX ${mosaicYear.value}`;
     setChildren(mapReadout, h('span',null,`z${z}`), h('span',null,`${liveMap.lat.toFixed(4)}, ${liveMap.lng.toFixed(4)}`), mapDate && h('span',{class:'date'},mapDate.slice(3)));
     const maxZ=PROVIDER_MAX_ZOOM[liveMap.provider]||19;
     mapZoomIn.disabled=liveMap.zoom>=maxZ;
@@ -525,6 +534,8 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     sentinelWindowField.hidden = liveMap.provider!=='sentinel';
     sentinelCloudField.hidden = liveMap.provider!=='sentinel';
     sentinelSharpnessField.hidden = liveMap.provider!=='sentinel';
+    document.getElementById('mosaicYearField').hidden = liveMap.provider!=='eox';
+    nasaStatus.textContent = '';
     nasaLayerField.hidden = liveMap.provider!=='nasa';
     nasaDateField.hidden = liveMap.provider!=='nasa';
     sentinelTestBtn.hidden = liveMap.provider!=='sentinel';
@@ -542,7 +553,7 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     captureStatus.classList.remove('err');
     drawLiveMap();
   });
-  [mapboxToken, sentinelId, sentinelLayer, sentinelDate, sentinelWindow, nasaLayer, nasaDate].forEach(el=>{
+  [mapboxToken, sentinelId, sentinelLayer, sentinelDate, sentinelWindow, nasaLayer, nasaDate, mosaicYear].forEach(el=>{
     el.addEventListener('input', ()=>{ if(liveMap.provider==='sentinel'){ sentinelTestStatus.textContent='Loading Sentinel tiles...'; sentinelTestStatus.classList.remove('err'); } drawLiveMap(); });
   });
   sentinelCloud.addEventListener('input',()=>{ sentinelCloudReadout.textContent=sentinelCloud.value+'%'; if(liveMap.provider==='sentinel') sentinelTestStatus.textContent='Loading Sentinel tiles...'; drawLiveMap(); });
@@ -574,7 +585,100 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     }
     sentinelTestBtn.disabled=false;
   });
-  // GIBS products are usually published a few days behind the calendar date.
+  const searchImagery = document.getElementById('searchImagery');
+  const imageryStatus = document.getElementById('imageryStatus');
+  const imageryResults = document.getElementById('imageryResults');
+  let searchCenter;
+  function clearSearch() {
+    searchCenter = null;
+    imageryStatus.textContent = '';
+    imageryResults.replaceChildren();
+    searchImagery.disabled = false;
+  }
+  for (const input of [sentinelId, sentinelLayer, sentinelCloud]) input.addEventListener('input', clearSearch);
+
+  searchImagery.addEventListener('click', async () => {
+    clearSearch();
+    const center = { lat: liveMap.lat, lng: liveMap.lng };
+    searchCenter = center;
+    const current = () => center === searchCenter;
+    const { lat, lng } = center;
+    const now = Date.now();
+    const configured = Boolean(sentinelId.value.trim());
+    searchImagery.disabled = true;
+    imageryStatus.textContent = 'Checking coverage near the map center…';
+    const results = [];
+
+    function addResult(provider, label, select) {
+      if (!current()) return;
+      results.push(h('button', {type:'button', class:'btn wide', onclick: () => {
+        select();
+        providerSelect.value = provider;
+        liveMap.zoom = provider === 'nasa' ? 9 : 14;
+        providerSelect.dispatchEvent(new Event('change'));
+      }}, label));
+      setChildren(imageryResults, results);
+    }
+    function quality(scene) {
+      return scene.score <= 0.15 ? 'likely clear' : 'possibly cloudy';
+    }
+    async function nasa() {
+      const scene = await recentScene(Object.keys(NASA_SENSORS), lat, lng, undefined, now, current);
+      if (scene) addResult('nasa', `${NASA_SENSORS[scene.layer]} · ${scene.date} · ${quality(scene)}`, () => {
+        nasaLayer.value = scene.layer;
+        nasaDate.value = scene.date;
+      });
+    }
+    async function eox() {
+      const year = MOSAIC_YEARS[0];
+      const score = await centerScore(lat, lng, 14, (z,x,y) => mosaicTile(year,z,x,y));
+      if (score !== null) addResult('eox', `EOX · ${year} annual mosaic`, () => { mosaicYear.value = year; });
+    }
+    async function copernicus() {
+      if (!configured) return;
+      let best = null;
+      for (let offset = 0; offset < 7 && current(); offset++) {
+        const date = new Date(now - offset * 86400000).toISOString().slice(0,10);
+        const score = await centerScore(lat, lng, 14, (z,x,y) => tileUrl('sentinel',z,x,y,date));
+        if (score !== null && (!best || score < best.score)) best = {date, score};
+        if (best && best.score <= 0.15) break;
+      }
+      if (best) addResult('sentinel', `Sentinel-2 · ${best.date} · ${quality(best)}`, () => {
+        sentinelWindow.value = '1';
+        sentinelDate.value = best.date;
+      });
+    }
+    await Promise.allSettled([nasa(), eox(), copernicus()]);
+    if (!current()) return;
+    searchImagery.disabled = false;
+    imageryStatus.textContent = (results.length ? 'Select a view. Clarity is estimated from brightness near the center.' : 'No usable imagery found. Check your connection or select a layer manually.') +
+      (configured ? '' : ' Add a Copernicus instance ID to include dated Sentinel-2.');
+  });
+
+  for (const input of [nasaLayer, nasaDate]) {
+    input.addEventListener('input', () => { nasaStatus.textContent = ''; });
+  }
+  recentNasa.addEventListener('click', async () => {
+    const {lat, lng} = liveMap;
+    const layer = nasaLayer.value, date = nasaDate.value;
+    recentNasa.disabled = true;
+    nasaStatus.textContent = 'Checking the last 7 days…';
+    try {
+      const scene = await recentScene([layer], lat, lng);
+      if (liveMap.provider !== 'nasa' || nasaLayer.value !== layer || nasaDate.value !== date) return;
+      if (lat !== liveMap.lat || lng !== liveMap.lng) {
+        nasaStatus.textContent = 'Map moved. Search again here.';
+      } else if (!scene) {
+        nasaStatus.textContent = 'No usable tiles. Check your connection or try another sensor.';
+      } else {
+        nasaDate.value = scene.date;
+        nasaDate.dispatchEvent(new Event('input'));
+        nasaStatus.textContent = (scene.score <= 0.15 ? 'Likely clear' : 'May still be cloudy') + ' near the center on ' + scene.date + '. Check the preview.';
+      }
+    } finally {
+      recentNasa.disabled = false;
+    }
+  });
   nasaDate.value = new Date(Date.now()-3*86400000).toISOString().slice(0,10);
   sentinelDate.value = '';
   providerSelect.value = 'google';
@@ -690,7 +794,8 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     sliderMapZoomOut.disabled=liveMap.zoom<=2;
     let mapDate='';
     if(liveMap.provider==='sentinel') mapDate=sentinelDate.value ? ` · ${sentinelDate.value}` : ' · latest';
-    if(liveMap.provider==='nasa') mapDate=` · ${nasaDate.value}`;
+    if(liveMap.provider==='nasa') mapDate=` · ${nasaDate.value || 'Today'}`;
+    if(liveMap.provider==='eox') mapDate=` · EOX ${mosaicYear.value}`;
     setChildren(sliderMapReadout, h('span',null,`z${z}`), h('span',null,`${liveMap.lat.toFixed(4)}, ${liveMap.lng.toFixed(4)}`), mapDate && h('span',{class:'date'},mapDate.slice(3)));
   }
 
@@ -783,6 +888,14 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   async function captureLiveView(){
     const capturedAt = new Date().toISOString();
     const provider = liveMap.provider;
+    const nasaDay = nasaDate.value || capturedAt.slice(0,10);
+    const year = mosaicYear.value;
+    const imageryDate = provider === 'eox' ? year + ' annual mosaic' :
+      provider === 'nasa' ? nasaDay :
+      provider === 'sentinel' ? sentinelDate.value || 'latest valid · server-selected' : 'current mosaic · provider date varies';
+    const source = provider === 'eox' ? 'EOX Sentinel-2 · ' + year :
+      provider === 'nasa' ? NASA_SENSORS[nasaLayer.value] + ' · ' + nasaDay :
+      provider + ' · ' + (provider === 'sentinel' && sentinelDate.value || 'latest');
     const z = Math.min(Math.round(liveMap.zoom), PROVIDER_MAX_ZOOM[provider] || 19);
     if((provider==='mapbox' && !mapboxToken.value.trim()) || (provider==='sentinel' && !sentinelId.value.trim())){
       captureStatus.textContent = 'Add the required key / instance ID above first.';
@@ -844,6 +957,16 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
       }
       await Promise.all(labelLoads);
     }
+    if (provider === 'eox' || provider === 'nasa') {
+      const credit = provider === 'eox'
+        ? `EOxCloudless (cloudless.eox.at) by EOX IT Services GmbH · Contains modified Copernicus Sentinel data ${year} · CC BY-NC-SA 4.0`
+        : 'NASA EOSDIS GIBS · ' + source;
+      ctx.font = '16px sans-serif';
+      ctx.fillStyle = 'rgba(0,0,0,0.75)';
+      ctx.fillRect(0,H-28,ctx.measureText(credit).width+16,28);
+      ctx.fillStyle = 'white';
+      ctx.fillText(credit,8,H-9);
+    }
     const failCount = results.filter(r=>!r).length;
     if(results.length===0 || failCount > results.length*0.3){
       captureStatus.textContent = `${failCount}/${results.length} tiles failed to load for cross-origin capture \u2014 this provider likely doesn\u2019t send CORS headers. Try Esri, Mapbox, or Sentinel Hub, or screenshot the preview manually.`;
@@ -862,8 +985,8 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     }
     try{
       images.push(await frameFromBlob(blob, {
-        label: `${captureLabel.value.trim() || `${provider} · ${liveMap.provider==='sentinel' && sentinelDate.value ? sentinelDate.value : 'latest'}`} · captured ${formatTimestamp(capturedAt)}`,
-        imageryDate: liveMap.provider==='sentinel' ? (sentinelDate.value || 'latest valid · server-selected') : liveMap.provider==='nasa' ? nasaDate.value : 'current mosaic · provider date varies',
+        label: `${captureLabel.value.trim() || source} · captured ${formatTimestamp(capturedAt)}`,
+        imageryDate,
         capturedAt,
         selected: images.length < 6
       }));
@@ -1984,7 +2107,7 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   setSidebarOpen(window.innerWidth>820);
 
   // ---------- Project save / restore ----------
-  function mapPayload(){ return {provider:liveMap.provider,lat:liveMap.lat,lng:liveMap.lng,zoom:liveMap.zoom,sentinelLayer:sentinelLayer.value,sentinelDate:sentinelDate.value,sentinelCloud:sentinelCloud.value,sentinelSharpness:sentinelSharpness.value,nasaLayer:nasaLayer.value,nasaDate:nasaDate.value}; }
+  function mapPayload(){ return {provider:liveMap.provider,lat:liveMap.lat,lng:liveMap.lng,zoom:liveMap.zoom,sentinelLayer:sentinelLayer.value,sentinelDate:sentinelDate.value,sentinelCloud:sentinelCloud.value,sentinelSharpness:sentinelSharpness.value,mosaicYear:mosaicYear.value,nasaLayer:nasaLayer.value,nasaDate:nasaDate.value}; }
   // API keys are intentionally absent: project files and autosaves never contain secrets.
   function statePayload(){ return {version:1,mode,cols,view,caption:captionInput.value,notes:notesInput.value,includeNotesExport:includeNotesExport.checked,map:mapPayload(),sliderState,overlayState,changeState}; }
   async function frameBlob(im){
@@ -2040,12 +2163,14 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
     return frameFromSource(saved.src||saved.url,null,meta); // trusted bundled field-site frame
   }
   function applyMap(m){
+    clearSearch();
     if(!m) return;
       if(m.provider) liveMap.provider=m.provider;
       if(m.lat!==null) liveMap.lat=m.lat;
       if(m.lng!==null) liveMap.lng=m.lng;
       if(m.zoom!==null) liveMap.zoom=m.zoom;
       sentinelLayer.value=m.sentinelLayer; sentinelDate.value=m.sentinelDate; sentinelCloud.value=m.sentinelCloud; sentinelSharpness.value=m.sentinelSharpness; sentinelSharpnessReadout.textContent=sentinelSharpness.value+'%';
+      mosaicYear.value=m.mosaicYear;
       if(m.nasaLayer) nasaLayer.value=m.nasaLayer;
       if(m.nasaDate) nasaDate.value=m.nasaDate;
       providerSelect.value=liveMap.provider; providerSelect.dispatchEvent(new Event('change'));
@@ -2212,7 +2337,7 @@ import { detectChanges, reliabilityOf } from './lib/change-detect.js';
   annotationCanvas.addEventListener('pointermove',e=>{ if(!drawing)return; const p=annotationPoint(e),ctx=annotationCanvas.getContext('2d');ctx.lineTo(p.x,p.y);ctx.stroke(); });
   annotationCanvas.addEventListener('pointerup',()=>{drawing=false;queueProjectSave();});
   window.addEventListener('resize',syncAnnotationCanvas);
-  [captionInput,notesInput,includeNotesExport,zoomRange,providerSelect,mapboxToken,sentinelId,sentinelLayer,sentinelDate,sentinelWindow,sentinelCloud,sentinelSharpness,nasaLayer,nasaDate,placesApiKey].forEach(el=>el.addEventListener('input',queueProjectSave));
+  [captionInput,notesInput,includeNotesExport,zoomRange,providerSelect,mapboxToken,sentinelId,sentinelLayer,sentinelDate,sentinelWindow,sentinelCloud,sentinelSharpness,nasaLayer,nasaDate,mosaicYear,placesApiKey].forEach(el=>el.addEventListener('input',queueProjectSave));
   providerSelect.addEventListener('change',queueProjectSave);
   includeNotesExport.addEventListener('change',queueProjectSave);
 

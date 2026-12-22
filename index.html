@@ -158,12 +158,17 @@
             <select id="providerSelect">
               <option value="esri">Esri World Imagery &middot; no key</option>
               <option value="carto">CARTO Voyager map &middot; no key</option>
-              <option value="nasa">NASA GIBS near-real-time &middot; no key</option>
+              <option value="eox">Sentinel-2 cloudless · 10 m · noncommercial</option>
+              <option value="nasa">NASA GIBS daily &middot; no key</option>
               <option value="google">Google Satellite tiles &middot; no key, unofficial</option>
               <option value="mapbox">Mapbox Satellite &middot; needs token</option>
               <option value="sentinel">Copernicus Sentinel-2 &middot; configuration ID</option>
             </select>
           </div>
+          <button type="button" class="btn wide" id="searchImagery">Search all imagery sources</button>
+          <p class="note small">Checks five NASA sensors, the latest EOX annual mosaic (noncommercial), and Copernicus if configured. Uses up to seven Copernicus tile requests.</p>
+          <div class="capture-status" role="status" id="imageryStatus"></div>
+          <div id="imageryResults"></div>
           <div class="field" id="mapboxTokenField" hidden>
             <label for="mapboxToken">Mapbox access token</label>
             <input type="password" id="mapboxToken" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="pk.eyJ1Ijoi&hellip;">
@@ -207,19 +212,22 @@
           </div>
           <button type="button" class="btn small wide" id="sentinelTestBtn" hidden>Test Sentinel configuration</button>
           <div class="capture-status" id="sentinelTestStatus"></div>
+          <div class="field" id="mosaicYearField" hidden>
+            <label for="mosaicYear">Annual mosaic</label>
+            <select id="mosaicYear"></select>
+            <p class="note small">Sentinel-2 cloudless by <a href="https://cloudless.eox.at/" target="_blank" rel="noopener noreferrer">EOX IT Services GmbH</a>. Contains modified Copernicus Sentinel data. <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a></p>
+          </div>
           <div class="field" id="nasaLayerField" hidden>
-            <label for="nasaLayer">NASA GIBS layer</label>
-            <select id="nasaLayer">
-              <option value="VIIRS_SNPP_CorrectedReflectance_TrueColor">VIIRS true color (375m)</option>
-              <option value="MODIS_Terra_CorrectedReflectance_TrueColor">MODIS Terra true color (250m)</option>
-              <option value="MODIS_Aqua_CorrectedReflectance_TrueColor">MODIS Aqua true color (250m)</option>
-            </select>
+            <label for="nasaLayer">NASA GIBS · true color</label>
+            <select id="nasaLayer"></select>
           </div>
           <div class="field" id="nasaDateField" hidden>
-            <label for="nasaDate">NASA date</label>
+            <label for="nasaDate">Observation date (UTC)</label>
             <input type="date" id="nasaDate">
+            <button type="button" class="btn small wide" id="recentNasa">Search this sensor</button>
+            <div class="capture-status" role="status" id="nasaStatus"></div>
           </div>
-          <p class="note" id="providerNote">Free, no signup. Current-day mosaic (not date-specific).</p>
+          <p class="note" id="providerNote">Mosaic of different dates.</p>
           <div class="provider-capability"><span id="providerResolution">resolution varies</span><span id="providerZoomLimit">zoom z--</span></div>
           <p class="note small" id="zoomAdvice" hidden>Sentinel-2 native detail is best around z14. Higher zoom enlarges the same pixels; it does not add detail.</p>
 

@@ -1,3 +1,5 @@
+import { MOSAIC_YEARS, NASA_SENSORS } from './imagery.js';
+
 /* Project file validation.
    Imported project JSON is untrusted input (it can come from a link, an email
    attachment or a shared drive). Everything is validated and normalised here, and
@@ -13,12 +15,8 @@ export const LIMITS = Object.freeze({
   maxNotes: 20000,
 });
 
-export const PROVIDERS = Object.freeze(['esri', 'carto', 'nasa', 'google', 'mapbox', 'sentinel']);
-export const NASA_LAYERS = Object.freeze([
-  'VIIRS_SNPP_CorrectedReflectance_TrueColor',
-  'MODIS_Terra_CorrectedReflectance_TrueColor',
-  'MODIS_Aqua_CorrectedReflectance_TrueColor',
-]);
+export const PROVIDERS = Object.freeze(['esri', 'carto', 'eox', 'nasa', 'google', 'mapbox', 'sentinel']);
+export const NASA_LAYERS = Object.freeze(Object.keys(NASA_SENSORS));
 export const MODES = Object.freeze(['grid', 'slider', 'overlay', 'sequence', 'change']);
 export const CHANGE_METHODS = Object.freeze(['rgb', 'luma', 'ndvi']);
 
@@ -105,6 +103,7 @@ function mapState(raw) {
     sentinelLayer: typeof raw.sentinelLayer === 'string' && LAYER_NAME.test(raw.sentinelLayer) ? raw.sentinelLayer : 'TRUE_COLOR',
     sentinelDate: typeof raw.sentinelDate === 'string' && ISO_DATE.test(raw.sentinelDate) ? raw.sentinelDate : '',
     sentinelCloud: int(raw.sentinelCloud, 0, 100, 20), sentinelSharpness: int(raw.sentinelSharpness, 0, 80, 35),
+    mosaicYear: MOSAIC_YEARS.includes(raw.mosaicYear) ? raw.mosaicYear : MOSAIC_YEARS[0],
     nasaLayer: NASA_LAYERS.includes(raw.nasaLayer) ? raw.nasaLayer : null,
     nasaDate: typeof raw.nasaDate === 'string' && ISO_DATE.test(raw.nasaDate) ? raw.nasaDate : null,
   };
